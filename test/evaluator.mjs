@@ -3,7 +3,9 @@ import test from "node:test";
 import { inspectCatalog } from "../lib/catalog.mjs";
 import { auditCandidate, estimateInput } from "../lib/evaluator.mjs";
 import { JudgmentCache } from "../lib/judgment-cache.mjs";
-import { makeCatalog, skill } from "./fixtures/catalog.mjs";
+import { createView } from "../lib/markdown.mjs";
+import { EXPERIMENTAL_CHECKS, withExperimentalChecks } from "../lib/experimental.mjs";
+import { makeCatalog, makeTrialCatalog, skill } from "./fixtures/catalog.mjs";
 
 function catalog(scopes = ["reply"], mutate = () => {}) {
   const value = makeCatalog();
@@ -187,6 +189,63 @@ test("request, cumulative input, actual usage, and concurrency budgets hold", as
   assert.equal(result.requests, 2);
   assert.ok(result.reconciledInputTokens >= 140000);
   assert.equal(result.advisoryIncomplete, true);
+});
+
+test("active checks run before advisory batches under input and request limits", async () => {
+  const value = makeTrialCatalog();
+  value.checks[0].scope = "heading";
+  const trial = withExperimentalChecks(inspectCatalog(value, skill), EXPERIMENTAL_CHECKS);
+  const conversation = [{ role: "user", text: "x".repeat(26000) + " CONTEXT-END" }];
+  for (const limits of [{}, { maxClassifierRequests: 1 }]) {
+    const f = fake();
+    const result = await run(f.adapter, { catalog: trial, text: "# Status\n\nThe response is ready.", conversation, limits });
+    assert.equal(result.status, "passed");
+    assert.equal(result.incomplete, false);
+    assert.equal(result.advisoryIncomplete, true);
+    assert.ok(EXPERIMENTAL_CHECKS.every((id) => get(result, id).outcome === "clear"));
+    assert.deepEqual(Object.keys(f.calls[0].body.questions).sort(), EXPERIMENTAL_CHECKS);
+    assert.ok(f.calls.every(({ body }) => JSON.stringify(body.state.conversation) === JSON.stringify(conversation)));
+    assert.ok(result.estimatedInputTokens <= result.limits.maxInputTokens);
+    assert.ok(result.requests <= result.limits.maxClassifierRequests);
+    assert.ok(result.checks.some((check) => check.disposition === "advisory" && check.omitted.length));
+  }
+});
+
+test("advisory work cannot inflate a required rewrite audit beyond its input budget", async () => {
+  const f = fake();
+  const trial = withExperimentalChecks(inspectCatalog(makeTrialCatalog(), skill), EXPERIMENTAL_CHECKS);
+  const conversation = [{ role: "assistant", text: "x".repeat(26000) + " CONTEXT-END" }];
+  const original = "The reply is ready.";
+  const text = "The response is ready.";
+  const result = await run(f.adapter, { catalog: trial, text, baseline: createView(original), conversation });
+  assert.equal(result.status, "passed");
+  assert.equal(result.preservation.accepted, true);
+  assert.equal(result.advisoryIncomplete, true);
+  const preservation = result.checks.filter((check) => check.id.startsWith("preserve-") && check.id !== "preserve-literals");
+  assert.equal(preservation.length, 9);
+  assert.ok(preservation.every((check) => check.outcome === "clear" && check.executed.length === 1));
+  assert.ok(EXPERIMENTAL_CHECKS.every((id) => get(result, id).outcome === "clear"));
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[0].body.state.original, original);
+  assert.equal(f.calls[0].body.state.revision, text);
+  assert.ok(f.calls.every(({ body }) => JSON.stringify(body.state.conversation) === JSON.stringify(conversation)));
+  assert.ok(result.estimatedInputTokens <= result.limits.maxInputTokens);
+});
+
+test("advisory dispatch waits for required usage reconciliation", async () => {
+  const f = fake();
+  const classify = f.adapter.classify;
+  f.adapter.classify = async (...args) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    return { ...await classify(...args), usage: { input: 70000, output: 0, cost: null } };
+  };
+  const trial = withExperimentalChecks(inspectCatalog(makeTrialCatalog(), skill), EXPERIMENTAL_CHECKS);
+  const result = await run(f.adapter, { catalog: trial });
+  assert.equal(result.status, "passed");
+  assert.equal(result.requests, 1);
+  assert.equal(result.reconciledInputTokens, 70000);
+  assert.equal(result.advisoryIncomplete, true);
+  assert.deepEqual(Object.keys(f.calls[0].body.questions).sort(), EXPERIMENTAL_CHECKS);
 });
 
 test("deadline and cancellation discard late answers and do not populate the cache", async () => {

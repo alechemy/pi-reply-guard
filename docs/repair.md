@@ -24,7 +24,7 @@ The literal comparison checks protected bytes, multiplicity, order, and newly in
 
 For each semantic condition, `P(damage) <= 0.1` clears the check. Values at or above 0.9 indicate a violation. Intermediate values, missing answers, and malformed answers remain inconclusive. These experimental thresholds are uncalibrated. Every condition must clear before a revision can become a delivery candidate. Semantic style checks retain their advisory status.
 
-Preservation uses the same candidate deadline, concurrency, request budget, and input budget as style evaluation. Required preservation questions are scheduled first. Any omitted style coverage remains visible. The original's identity comparison is trivial and does not certify its factual accuracy.
+Preservation uses the same candidate deadline, concurrency, request budget, and input budget as style evaluation. Required preservation questions are scheduled first, followed by active style questions in the same required phase. Advisory checks run in a separate phase after required usage is reconciled, using only the remaining time and budget. Any omitted style coverage remains visible. The original's identity comparison is trivial and does not certify its factual accuracy.
 
 `test/fixtures/preservation.mjs` contains synthetic cases for these conditions, including swapped quantity associations and invented experience. Tests inject the corresponding judgments. The fixtures establish acceptance behavior, not classifier accuracy.
 

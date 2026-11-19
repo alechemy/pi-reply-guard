@@ -32,7 +32,9 @@ The authenticated smoke test uses a synthetic reply through the configured OpenR
 
 ## Coverage and evidence
 
-`lib/evaluator.mjs` combines local checks with one narrow question per semantic condition. High probability consistently means a violation. Questions with identical state share a request. The protection policy appears once in that state, referenced by each question.
+`lib/evaluator.mjs` combines local checks with one narrow question per semantic condition. High probability consistently means a violation. Required checks run in the first phase, with preservation before active style checks. Advisory checks are planned and run after that phase completes and its usage is reconciled. Both phases share the candidate's deadline and request and input budgets.
+
+Questions with identical state share a request within their phase. Required and advisory questions use separate batches so advisory work cannot inflate a required batch beyond the input budget or consume its request slots. This can add a request when both phases use the same context. The protection policy appears once in each request's state, referenced by each question.
 
 The evaluator retains the full request and supplied visible conversation. Passage-scoped checks use exact Markdown chunks with 256 UTF-16 code units of overlapping context on each side. Chunk boundaries prefer paragraphs and preserve surrogate pairs. Only the named target ranges count toward coverage. Overlap provides context without duplicating the claimed coverage.
 
@@ -55,7 +57,7 @@ Known violations survive missing or malformed answers elsewhere in a batch. Unkn
 
 Estimates use the serialized request's UTF-8 byte count plus 1,024 tokens of overhead. This conservative bound includes questions and repeated context. Actual reported input can increase the charged budget. It never refunds an estimate or permits additional calls after an overrun. The two per-request context limits can be lowered but cannot exceed the pinned Jev limits.
 
-The deadline starts before Markdown parsing and local checks. Scheduling stops when it expires. Awaited calls race cancellation, and late results cannot populate the cache. Synchronous parsing cannot be interrupted mid-operation, so unusually large local inputs can overrun the deadline before scheduling stops.
+The deadline starts before Markdown parsing and local checks. Advisory chunk planning begins only after required calls finish. Scheduling stops when the deadline expires. Awaited calls race cancellation, and late results cannot populate the cache. Synchronous parsing cannot be interrupted mid-operation, so unusually large local inputs can overrun the deadline before scheduling stops.
 
 Native transport retries are disabled. The adapter permits one fetch per reserved request, verifies the planned URL and payload, and refuses redirects. Authentication and provider configuration remain Pi's responsibility. `requests` counts reservations, including failures before transport. `transportAttempts` counts calls reaching the fetch boundary. Usage is `null` when unavailable. A missing or all-zero catalog price produces unknown cost.
 
@@ -91,4 +93,4 @@ PI_PACKAGE_ROOT="$(brew --prefix pi-coding-agent)/libexec/lib/node_modules/@eare
   node --test test/evaluator.mjs test/jev.mjs test/cli.mjs test/catalog.mjs
 ```
 
-The native transport tests use Pi 1.4.0 with a disposable HOME and fictional authentication. They cover partial-answer recovery, served identity, retry suppression, request mutation, cancellation, accounting, and the diagnostic CLI. Evaluator tests cover chunk boundaries, late-response rejection, budgets, exact context, cache invalidation, and preservation of local failures. These tests establish execution behavior. Semantic accuracy requires the later held-out evaluation.
+The native transport tests use Pi 1.4.0 with a disposable HOME and fictional authentication. They cover partial-answer recovery, served identity, retry suppression, request mutation, cancellation, accounting, and the diagnostic CLI. Evaluator tests cover chunk boundaries, late-response rejection, budgets, exact context, cache invalidation, and preservation of local failures. Long-history regressions cover advisory starvation of active checks, inflated rewrite batches, and usage reconciliation before advisory dispatch. These tests establish execution behavior. Semantic accuracy requires the later held-out evaluation.
