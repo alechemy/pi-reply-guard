@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { getMarkdownTheme, type ExtensionAPI, type ExtensionContext, type MessageEndEvent } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { DRAFT, RESULT, hasMarker, textOf } from "../lib/delivery.mjs";
+import { coverageDetails } from "../lib/report.mjs";
 import { NAME, SKILLS, VERDICT, type Config } from "./config.js";
 type LegacyCheck = { status?: string; termination?: string; reply?: string; hidden?: string[] };
 
@@ -10,7 +11,7 @@ type Audit = { status: string; incomplete: boolean; advisoryIncomplete?: boolean
 type Candidate = { id: string; preserved?: boolean; audit?: Audit };
 export type Delivery = {
 	mode: Config["mode"]; releasePolicy: Config["releasePolicy"]; delivery: "released" | "withheld"; termination: string; showVerdicts?: boolean; reply?: string; draft?: string; draftId?: string;
-	debug?: boolean; candidates?: Candidate[]; writerUsage?: unknown; rewrites?: number | null; selectedId?: string;
+	debug?: boolean; candidates?: Candidate[]; writerUsage?: unknown; rewrites?: number | null; localRewrites?: number; selectedId?: string;
 	audit?: Audit;
 };
 const digest = (text: string) => createHash("sha256").update(text.trim()).digest("hex");
@@ -34,9 +35,7 @@ function rewriteDetails(data: Delivery): string | undefined {
 	if (checks.some((check) => check.id.startsWith("preserve-") && check.outcome === "violation")) details.push("meaning-preservation violation");
 	if (reasons.has("Meaning-preservation confidence is inconclusive.")) details.push("preservation inconclusive");
 	if (!details.length && last.preserved === false) details.push("preservation not confirmed");
-	if (reasons.has("Classifier input budget reached.")) details.push("classifier input budget reached");
-	if (reasons.has("Classifier request budget reached during planning.")) details.push("classifier request budget reached");
-	if (reasons.has("Audit cancelled or deadline reached.")) details.push("audit cancelled or deadline reached");
+	details.push(...coverageDetails(checks));
 	if (last.audit.incomplete && !details.length) details.push("audit incomplete");
 	return details.length ? `Last audited rewrite: ${details.join(" · ")}` : undefined;
 }
@@ -44,9 +43,11 @@ function rewriteDetails(data: Delivery): string | undefined {
 export function statusText(data: Delivery): string {
 	const audit = data.audit;
 	const advisory = audit?.checks.filter((check) => check.disposition === "advisory") ?? [];
+	const local = data.localRewrites && data.localRewrites === data.rewrites ? " local" : "";
 	return [
 		`${data.mode}: active checks ${audit?.status ?? "unchecked"}${audit?.incomplete && audit.status !== "incomplete" ? ", incomplete" : ""}`,
-		...(data.rewrites === undefined ? [] : [data.rewrites === null ? "rewrite count unavailable" : `${data.rewrites} rewrite attempt${data.rewrites === 1 ? "" : "s"}`]),
+		...coverageDetails(audit?.checks ?? []),
+		...(data.rewrites === undefined ? [] : [data.rewrites === null ? "rewrite count unavailable" : `${data.rewrites}${local} rewrite attempt${data.rewrites === 1 ? "" : "s"}`]),
 		`${advisory.length} advisory (${advisory.filter((check) => check.outcome === "violation").length} flagged, ${advisory.filter((check) => check.calibration?.state === "uncalibrated").length} uncalibrated)`,
 		...(experimentalCount(data) ? [`${experimentalCount(data)} experimental active (uncalibrated)`] : []),
 		...(audit?.advisoryIncomplete ? ["advisory coverage incomplete"] : []),

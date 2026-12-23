@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, Skill } from "@earendil-works/pi-coding-agent";
 import { coverageReport, loadCatalog } from "../lib/catalog.mjs";
 import { RESULT } from "../lib/delivery.mjs";
 import { createJevAdapter } from "../lib/jev.mjs";
-import { EXPERIMENTAL_CHECKS, withExperimentalChecks } from "../lib/experimental.mjs";
+import { effectivenessReport } from "../lib/report.mjs";
+import { TRIAL_CHECKS, withExperimentalChecks } from "../lib/experimental.mjs";
 import { CONFIG_PATH, DEFAULTS, NAME, loadConfig, migrateConfig, parseConfig, rulePaths, saveConfig, type Config } from "./config.js";
 
 import type { Delivery } from "./ui.js";
@@ -12,10 +14,19 @@ type Controls = { skills: () => Skill[]; changed: (config: Config, previous: Con
 
 export function registerConfigCommand(pi: ExtensionAPI, controls: Controls) {
 	pi.registerCommand(NAME, {
-		description: "Configure modes and release policy, inspect coverage and verdicts, or recover a withheld draft",
+		description: "Configure replies, inspect coverage, verdicts and effectiveness reports, or recover a withheld draft",
 		handler: async (args, ctx) => {
 			const action = args.trim();
 			try {
+				if (/^report(?:\s|$)/u.test(action)) {
+					const match = /^report(?:\s+([1-9]\d{0,2}))?$/u.exec(action);
+					if (!match || Number(match[1]) > 365) throw new Error("Use /reply-guard report [days] with 1 to 365 days.");
+					const days = Number(match[1] ?? 30);
+					const report = await effectivenessReport(join(dirname(CONFIG_PATH), "sessions"), days);
+					if (ctx.hasUI) await ctx.ui.editor("Reply guard effectiveness (inspection only)", report);
+					else ctx.ui.notify(report, "info");
+					return;
+				}
 				if (action === "recover" || action === "verdict") {
 					const results = ctx.sessionManager.getBranch().flatMap((entry) => entry.type === "custom" && entry.customType === RESULT ? [entry.data as Delivery] : []);
 					const result = action === "recover" ? results.findLast((data) => data?.delivery === "withheld" && typeof data.draft === "string") : results.at(-1);
@@ -64,7 +75,7 @@ export function registerConfigCommand(pi: ExtensionAPI, controls: Controls) {
 				if (["off", "observe", "enforce"].includes(action)) { save({ ...config, mode: action as Config["mode"] }); return; }
 				if (["warning", "strict"].includes(action)) { save({ ...config, releasePolicy: action as Config["releasePolicy"] }); return; }
 				if (action === "trial on" || action === "trial off") {
-					const next = { ...config, experimentalChecks: action === "trial on" ? [...EXPERIMENTAL_CHECKS] : [] };
+					const next = { ...config, experimentalChecks: action === "trial on" ? [...TRIAL_CHECKS] : [] };
 					if (next.experimentalChecks.length) {
 						const paths = rulePaths(next, controls.skills().length ? controls.skills() : ctx.getSystemPromptOptions().skills);
 						const catalog = withExperimentalChecks(await loadCatalog(paths.catalogPath, paths.skillPath), next.experimentalChecks);
@@ -74,7 +85,7 @@ export function registerConfigCommand(pi: ExtensionAPI, controls: Controls) {
 					ctx.ui.notify(next.experimentalChecks.length ? `Experimental semantic checks enabled. Accuracy is uncalibrated. Current mode: ${config.mode}. Disable with /reply-guard trial off.` : "Experimental semantic checks disabled.", "info");
 					return;
 				}
-				if (action) throw new Error("Use /reply-guard [status|coverage|verdict|recover|off|observe|enforce|warning|strict|migrate|trial on|trial off].");
+				if (action) throw new Error("Use /reply-guard [status|coverage|report [days]|verdict|recover|off|observe|enforce|warning|strict|migrate|trial on|trial off].");
 				if (!ctx.hasUI) throw new Error("The settings editor requires an interactive or RPC UI.");
 				while (true) {
 					const options = [`Mode: ${config.mode}`, `Release policy: ${config.releasePolicy}`, `Show verdicts: ${config.showVerdicts ? "on" : "off"}`, "Edit JSON", "Save settings", "Done"];

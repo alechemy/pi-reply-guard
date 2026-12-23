@@ -20,7 +20,7 @@ An explicit mode, policy, or experimental-selection change cancels pending repai
 
 1. A consumed user message starts a request scope and snapshots configuration, catalog, classifier identity, writer model, and generation preferences.
 2. `message_end` accepts only completed assistant replies with text and no tool calls. Enforce mode assigns unique display markers and records the original draft before awaiting the audit.
-3. `turn_end` runs isolated repair while Pi still exposes the active operation's abort signal. Other extensions' continuation decisions can defer this work. Every writer generation consumes the request's remaining cap.
+3. `turn_end` runs isolated repair while Pi still exposes the active operation's abort signal. Other extensions' continuation decisions can defer this work. Each local quote repair or writer generation consumes one attempt from the request budget.
 4. `agent_before_settle` verifies candidate identity and the current projected entry, then prepares the context edit and pending metadata. No model call runs at this boundary.
 5. `agent_settled` checks Pi's final cancellation state and the committed projection against the selected candidate. Only then does it append a final delivery result. A later handler's conflicting edit or continuation causes withholding.
 6. Input, navigation, session replacement, shutdown, and explicit mode changes invalidate pending work. Cancellation preserves the consumed request's rewrite count.
@@ -39,11 +39,19 @@ Released text replaces the original assistant's content in canonical context. Pe
 
 `showVerdicts` defaults to `false`. Released replies whose active checks pass without a rewrite attempt render without a banner, including experimental passes and results with advisory findings or incomplete advisory coverage. Rewrite attempts always show a banner, including successful repairs. Failures, incomplete active checking, withheld replies, errors, and stale calibration or catalog warnings remain visible. The current display preference also applies to resumed history. Set `showVerdicts: true` to show all passing banners.
 
-The banner reports the number of rewrite attempts and whether the original or a rewritten reply was released. Its active-check verdict describes the selected reply. Its parenthesized termination describes why the repair process stopped. When the last audited rewrite was not selected, a second line reports preservation failures, inconclusive preservation, or exhausted classifier budgets when recorded. A writer error counts as an attempt even if it produced no auditable revision. Historical records without this metadata do not infer a count or release origin.
+The banner identifies local quote repairs, reports the number of attempts and says whether the guard released the original or a revision. It distinguishes unresolved Markdown spans from context limits and classifier failures. Its active-check verdict describes the selected reply. Its parenthesized termination describes why the repair process stopped. When the last audited rewrite was not selected, a second line reports preservation failures, inconclusive preservation, or exhausted classifier budgets when recorded. A writer error counts as an attempt even if it produced no auditable revision. Historical records without this metadata do not infer a count or release origin.
 
 Expanded results list individual checks, advisory coverage, and experimental uncalibrated labels. With `debug` enabled, expansion also shows structured candidate audits and writer usage. `/reply-guard verdict` opens the latest result metadata for inspection.
 
 The footer displays `Reply guard: checking` during enforced auditing and repair. It clears after delivery or cancellation and stays empty on startup, navigation, and mode changes. `/reply-guard status` shows the current mode and settings.
+
+## Rolling effectiveness report
+
+Run `/reply-guard report` for the last 30 days or `/reply-guard report 7` for the last week. The command accepts 1 to 365 days. It reads completed results from top-level projects in the agent's local `sessions` directory. It does not call a model, write a cache or include reply text. It counts a draft once across branches and prefers a release over an interrupted copy.
+
+The report groups results by the original assistant model and by active check. A cleared flag requires a changed release with a complete, clear result for that check. An accepted edit can leave other checks incomplete. Advisory findings appear separately. These counts measure the guard's decisions. Measuring accuracy requires [human labels](calibration.md).
+
+Wait time runs from the recorded draft to the final result. The median and 95th percentile use only matched timestamps. Rule rows attribute attempts and wait time to each original flag, so their totals can overlap. Attempts include local edits. Rejections include attempts that produced no distinct candidate and revisions the guard declined to release.
 
 ## Integration metadata
 
@@ -64,7 +72,7 @@ Full original and selected draft text is retained in session metadata for recove
 
 ## External consumers
 
-Terminal concealment does not redact raw session files, streamed JSON or RPC events, or exports. Drafts are also sent to Jev and the isolated writer for evaluation and repair. An external client must buffer assistant drafts and wait for a final result before displaying enforced output. It must also handle mode changes and withheld results. This package supplies the metadata without adding an external client.
+Terminal concealment does not redact raw session files, streamed JSON or RPC events, or exports. Jev receives drafts for evaluation. Local quote repairs skip the isolated writer. An external client must buffer assistant drafts and wait for a final result before displaying enforced output. It must also handle mode changes and withheld results. This package supplies the metadata without adding an external client.
 
 ## Focused verification
 

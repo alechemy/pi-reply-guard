@@ -104,7 +104,7 @@ The house semantic checks remain advisory. No held-out human corpus has been eva
 
 ## Experimental trial
 
-The [experimental trial](experimental.md) provides a default-off runtime opt-in for formulaic contrast and redundant negative clarification. It retains uncalibrated metadata, existing thresholds, preservation checks, rewrite budgets, and cancellation behavior. The catalog's promotion policy remains unchanged.
+The [experimental trial](experimental.md) defaults to off. The trial command enables formulaic contrast and underspecified behavior. Explicit JSON selections can also enable unnecessary qualification. It retains uncalibrated metadata, existing thresholds, preservation checks, rewrite budgets, and cancellation behavior. The catalog's promotion policy remains unchanged.
 
 Native Pi tests cover opt-in commands, effective coverage, semantic-triggered repair, rejected meaning changes, stale definitions, and cancellation when the trial is disabled. Live development tests exposed missed violations and inconclusive preservation judgments. Those observations are recorded in the trial documentation.
 

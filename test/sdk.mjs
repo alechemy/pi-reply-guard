@@ -36,7 +36,7 @@ test("package entry point, delivery policies, and native Pi rendering", async (t
       assert.equal(data.rewrites, replies.length);
       assert.equal(data.candidates.length, termination === "repeated-candidate" ? replies.length : replies.some((reply) => ["TOOL", "ERROR", ""].includes(reply)) ? 1 : replies.length + 1);
       assert.equal(occurrences(f.render(), expected), 1);
-      if (data.audit.status === "passed") assert.doesNotMatch(f.render(), /\[reply-guard\]/);
+      if (data.audit.status === "passed" && data.rewrites === 0) assert.doesNotMatch(f.render(), /\[reply-guard\]/);
       else {
         assert.match(f.render(), /active checks/);
         assert.match(f.render(), /advisory/);
@@ -98,7 +98,7 @@ test("package entry point, delivery policies, and native Pi rendering", async (t
       assert.equal(data.audit.status, "passed");
       assert.equal(data.audit.advisoryIncomplete, true);
       assert.doesNotMatch(f.render(), /\[reply-guard\]/);
-      assert.match(f.render(120, true, true), /advisory coverage incomplete/);
+      assert.match(f.render(240, true, true), /advisory coverage incomplete/);
       assert.equal(f.calls.length, 0);
     } finally { f.session.dispose(); }
   });
@@ -109,7 +109,7 @@ test("package entry point, delivery policies, and native Pi rendering", async (t
       const data = f.results()[0].data;
       const id = data.audit.checks.find((check) => check.disposition === "advisory").id;
       f.sessionManager.appendCustomEntry("reply-guard-repair", { ...data, reply: undefined, audit: { ...data.audit, checks: data.audit.checks.map((check) => check.id === id ? { ...check, calibration: { ...check.calibration, state: "stale" } } : check) } });
-      assert.match(f.render(), /1 stale calibration/);
+      assert.match(f.render(240), /1 stale calibration/);
       assert.deepEqual(f.errors, []);
     } finally { f.session.dispose(); }
   });
@@ -117,7 +117,7 @@ test("package entry point, delivery policies, and native Pi rendering", async (t
     const f = await setup({ text: good, replies: [] });
     try {
       await f.session.prompt("Give the instruction.");
-      const transform = f.extension.markdownTransformer;
+      const [transform] = f.transformers;
       assert.equal(transform("Draft text.", { messageType: "assistant", isStreaming: true }), "");
       assert.equal(transform("User text.", { messageType: "user", isStreaming: true }), "User text.");
       await f.command("observe");

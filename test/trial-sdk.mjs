@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import test from "node:test";
-import { EXPERIMENTAL_CHECKS } from "../lib/experimental.mjs";
+import { EXPERIMENTAL_CHECKS, TRIAL_CHECKS } from "../lib/experimental.mjs";
 import { makeTrialCatalog, skill } from "./fixtures/catalog.mjs";
 import { setup, home, configPath, answer, good, bad, assistantText } from "./fixtures/extension.mjs";
 
@@ -60,9 +60,9 @@ test("experimental semantic trial through the native Pi package", async (t) => {
     try {
       await f.session.prompt("Give the retention instruction.");
       await f.command("trial on");
-      assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")).experimentalChecks, EXPERIMENTAL_CHECKS);
+      assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")).experimentalChecks, ["formulaic-contrast", "underspecified-behavior"]);
       await f.command("status");
-      assert.deepEqual(JSON.parse(f.notices.at(-1)[0]).experimentalChecks, EXPERIMENTAL_CHECKS);
+      assert.deepEqual(JSON.parse(f.notices.at(-1)[0]).experimentalChecks, TRIAL_CHECKS);
       await f.command("coverage");
       assert.match(f.editors.at(-1)[1], /active \(uncalibrated, experimental\)/);
       await f.command("trial off");
@@ -70,6 +70,31 @@ test("experimental semantic trial through the native Pi package", async (t) => {
       await f.command("coverage");
       assert.doesNotMatch(f.editors.at(-1)[1], /experimental\)/);
       assert.deepEqual(f.errors, []);
+    } finally { f.session.dispose(); }
+  });
+  await t.test("trial mode keeps qualification findings advisory and enforces prose around code", async () => {
+    const text = "Use `config`.\n\nIt is fast, not slow.";
+    const fixed = "Use `config`.\n\nIt is fast.";
+    const f = await fixture({ text, replies: [fixed], config: { experimentalChecks: TRIAL_CHECKS }, classify: (body) => {
+      const response = answer(body);
+      if (response.answers["unnecessary-qualification"]) response.answers["unnecessary-qualification"].noul = 1;
+      if (body.state.reply?.text === text && response.answers["formulaic-contrast"]) response.answers["formulaic-contrast"].noul = 0.99;
+      return response;
+    } });
+    try {
+      await f.session.prompt("Describe the setting.");
+      assert.deepEqual(f.errors, []);
+      assert.equal(f.writes(), 1);
+      const data = f.results()[0].data;
+      assert.equal(data.reply, fixed);
+      assert.equal(data.requestMaxRewrites, 1);
+      assert.equal(data.audit.preservation.accepted, true);
+      assert.equal(data.audit.incomplete, true);
+      assert.equal(data.audit.checks.find((c) => c.id === "unnecessary-qualification").disposition, "advisory");
+      assert.match(f.render(300), /Markdown/);
+      await f.session.prompt("Describe the setting again.");
+      assert.deepEqual(assistantText(f.requests[1].messages), [fixed]);
+      assert.equal(f.writes(), 1);
     } finally { f.session.dispose(); }
   });
   await t.test("trial command refuses stale definitions without changing settings", async () => {

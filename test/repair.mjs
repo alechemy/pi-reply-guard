@@ -120,7 +120,7 @@ test("damaged revisions fall back to the latest preserved candidate with its own
   const first = "Retain the log—for 2 hours.";
   const damaged = "Retain the log for 2 minutes.";
   const remote = adapter((id, state) => id === "preserve-quantities" && state.revision === damaged ? 1 : 0);
-  const f = run([first, damaged], { adapter: remote });
+  const f = run([first, damaged], { maxRewrites: 2, adapter: remote });
   const result = await f.result;
   assert.equal(result.termination, "rewrite-limit");
   assert.equal(result.selected.text, first);
@@ -128,7 +128,7 @@ test("damaged revisions fall back to the latest preserved candidate with its own
   assert.equal(result.selected.audit.candidateHash, digest(first));
   assert.equal(result.candidates.at(-1).preserved, false);
   assert.ok(remote.calls.filter((call) => call.state.original).every((call) => call.state.original === original));
-  const recovered = run([damaged, "Retain the log for 2 hours."], { adapter: adapter((id, state) => id === "preserve-quantities" && state.revision === damaged ? 1 : 0) });
+  const recovered = run([damaged, "Retain the log for 2 hours."], { maxRewrites: 2, adapter: adapter((id, state) => id === "preserve-quantities" && state.revision === damaged ? 1 : 0) });
   assert.equal((await recovered.result).termination, "passed");
   assert.equal(recovered.feedback[1].original, original);
   assert.equal(recovered.feedback[1].current, original);
@@ -143,16 +143,48 @@ test("an inconclusive revision never becomes the fallback", async () => {
 });
 
 test("previously passing checks run again and repeated candidates do not reroll", async () => {
-  const f = run(["“Keep the log for 2 hours.”", "Keep the log for 2 hours."]);
+  const f = run(["“Keep the log for 2 hours.”"], { maxRewrites: 2 });
   const result = await f.result;
   assert.equal(result.candidates[1].audit.checks.find((check) => check.id === "curly-quotes").outcome, "violation");
   assert.equal(result.termination, "passed");
+  assert.equal(result.localRewrites, 1);
+  assert.equal(f.writes(), 1);
   for (const revisions of [["Keep the log—retain it for 2 hours."], ["Retain the log—for 2 hours.", "Keep the log—retain it for 2 hours."]]) {
-    const cycle = await run(revisions).result;
+    const cycle = await run(revisions, { maxRewrites: 2 }).result;
     assert.equal(cycle.termination, "repeated-candidate");
     assert.equal(cycle.candidates.length, revisions.length);
     assert.equal(cycle.selected.text, revisions.at(-1));
   }
+});
+
+test("quote-only repairs use flagged offsets and still require full preservation", async () => {
+  const text = "😀 It’s &ldquo;ready&rdquo;.\n\nKeep `“literal”` and “copied”.";
+  const expected = "😀 It's \"ready\".\n\nKeep `“literal”` and “copied”.";
+  const options = { text, verbatim: [{ text: "“copied”", sourceId: "request:1" }] };
+  const f = run([], options);
+  const result = await f.result;
+  assert.equal(f.writes(), 0);
+  assert.equal(result.selected.text, expected);
+  assert.equal(result.localRewrites, 1);
+  assert.equal(result.rewrites, 1);
+  assert.deepEqual(result.writerUsage, []);
+  assert.equal(result.selected.audit.preservation.reference, digest(text));
+  assert.equal(result.selected.audit.checks.filter((c) => c.id.startsWith("preserve-") && c.outcome === "clear").length, 10);
+  const blocked = run([], { ...options, adapter: adapter((id) => id === "preserve-omission" ? 0.5 : 0) });
+  const rejected = await blocked.result;
+  assert.equal(rejected.selected.text, text);
+  assert.equal(rejected.candidates[1].preserved, false);
+  assert.equal(blocked.writes(), 0);
+  assert.equal((await run([], { ...options, maxRewrites: 0 }).result).rewrites, 0);
+});
+
+test("the default cap allows only one repair and mixed violations use the writer", async () => {
+  const f = run(["Try again—soon.", "Try again soon."], { text: "It’s ready—now." });
+  const result = await f.result;
+  assert.equal(f.writes(), 1);
+  assert.equal(result.localRewrites, 0);
+  assert.equal(result.termination, "rewrite-limit");
+  assert.equal(result.selected.text, "Try again—soon.");
 });
 
 test("writer protocol failures consume one generation and keep the original", async () => {

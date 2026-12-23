@@ -30,7 +30,9 @@ Preservation uses the same candidate deadline, concurrency, request budget, and 
 
 ## Repair bounds
 
-`repairReply()` defaults to two additional writer generations and a 60-second deadline per generation. The original and every completed revision receive an audit attempt. A zero cap audits only the original. Identical candidates and cycles reuse the exact candidate's verdict and stop without another classification.
+`repairReply()` defaults to one repair. Each writer call has a 60-second deadline. The original and every completed revision receive an audit attempt. A zero cap audits only the original. Identical candidates and cycles reuse the exact candidate's verdict and stop without another classification.
+
+When curly quotes are the only active violation, the guard replaces the flagged source ranges with straight quotes or apostrophes. It handles Markdown character references and leaves protected and unresolved text alone. This local edit consumes one repair attempt without calling the writer. The classifier still checks the complete candidate against the original. Em dashes and mixed violations go to the writer because they can require rephrasing.
 
 The fallback starts as the original. A preserved revision becomes the new fallback even if style violations remain. A damaged or inconclusive revision cannot replace it. Further repairs start from the fallback, retain the original as the meaning reference, and receive fixed guidance plus the rejected revision's preservation findings when relevant.
 
@@ -46,7 +48,7 @@ Each call has an empty tool list, `toolChoice: "none"`, disabled deferred genera
 
 Repair input contains the full original, current fallback, relevant request, visible conversation, fixed preservation constraints, and findings from identified passages. Only user and assistant text enters conversation context. Hidden reasoning, tool results, and extra message fields are excluded.
 
-Each reserved generation records its usage separately. Missing usage remains unknown. Missing or all-zero catalog pricing produces unknown cost. These records are stored in `reply-guard-repair` metadata. Pi's ordinary assistant usage remains attached to the original raw entry.
+The result records local attempts in `localRewrites` and counts all attempts in `rewrites`. Each reserved writer generation records its usage separately. Missing usage remains unknown. Missing or all-zero catalog pricing produces unknown cost. These records are stored in `reply-guard-repair` metadata. Pi's ordinary assistant usage remains attached to the original raw entry.
 
 ## Lifecycle and canonical context
 

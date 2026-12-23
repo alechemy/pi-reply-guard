@@ -1,10 +1,6 @@
 # Experimental semantic trial
 
-The trial lets three uncalibrated checks trigger repairs:
-
-- `formulaic-contrast`
-- `underspecified-behavior`
-- `unnecessary-qualification`
+The trial command selects two uncalibrated checks: `formulaic-contrast` and `underspecified-behavior`. It leaves `unnecessary-qualification` advisory. You can still select that check explicitly in the JSON editor.
 
 After installing this revision, restart Pi, then run `/reply-guard trial on`. Pi can retain native `.mjs` imports across `/reload`, so a full restart is required when the supported check IDs change. Run `/reply-guard status` to inspect the selected checks and `/reply-guard coverage` to see their effective dispositions. Repairs require enforce mode. The trial command preserves the current mode and release policy.
 

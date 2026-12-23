@@ -52,7 +52,7 @@ test("request provenance survives the original baseline and every revision", asy
   const baseline = createView(original, { request });
   assert.equal(compareProtected(baseline, createView("Keep this.\n\nOther prose.", { request, baseline })).outcome, "violation");
   let writes = 0;
-  const result = await repairReply({ catalog, text: original, request, adapter: remote, writer: async (feedback) => {
+  const result = await repairReply({ catalog, text: original, request, maxRewrites: 2, adapter: remote, writer: async (feedback) => {
     assert.equal(feedback.original, original);
     assert.equal(feedback.verbatim[0].text, "Keep—this.");
     return { text: ++writes === 1 ? "Keep this.\n\nOther prose." : "Keep—this.\n\nOther prose." };

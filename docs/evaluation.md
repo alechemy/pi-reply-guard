@@ -1,6 +1,6 @@
 # Per-rule evaluation
 
-The evaluator runs the catalog's semantic questions through Pi's native classifier registry. The 44 house semantic checks default to advisory. The [experimental trial](experimental.md) can activate two checks for a request without changing their calibration status. The two local punctuation checks remain active. The diagnostic CLI and package entry point share the audit function. The package integrates it with the [repair lifecycle](repair.md) and [delivery policies](delivery.md). [Corpus evaluation](calibration.md) adds dataset-wide limits, per-check measurements, and reviewed promotion. Active semantic checks become advisory when the classifier identity differs from their reviewed model.
+The evaluator runs the catalog's semantic questions through Pi's native classifier registry. The 45 house semantic checks default to advisory. The [experimental trial](experimental.md) can activate two checks for a request without changing their calibration status. The two local punctuation checks remain active. The diagnostic CLI and package entry point share the audit function. The package integrates it with the [repair lifecycle](repair.md) and [delivery policies](delivery.md). [Corpus evaluation](calibration.md) adds dataset-wide limits, per-check measurements, and reviewed promotion. Active semantic checks become advisory when the classifier identity differs from their reviewed model.
 
 ## Diagnostic audit
 
@@ -42,7 +42,7 @@ Reply-wide and conversation-wide checks require the complete exact reply. If it 
 
 Each check records its expected, executed, and omitted ranges. Findings retain the stable rule ID, threshold, probability, fixed repair guidance, and exact source quotations. Semantic evidence is labeled `evaluated-range`. It identifies the scope that received the judgment and does not claim a precise offending span. Jev supplies no free-form evidence or repair instructions.
 
-Known violations survive missing or malformed answers elsewhere in a batch. Unknown answer IDs mark that batch incomplete. Unresolved protection prevents a semantic judgment from becoming a finding for the affected range.
+Known violations survive missing or malformed answers elsewhere in a batch. Unknown answer IDs mark that batch incomplete. The evaluator splits target ranges at protected and uncertain spans. The classifier can use those spans for context, but only eligible ranges can support findings. A contrast in one paragraph can still trigger a repair when another paragraph contains inline code. Uncertain spans appear in `omitted` and keep the check incomplete. When only some ranges were scored, the check reports `violation` if any scored range failed and `partial` otherwise. Verified literals need no style judgment.
 
 ## Limits and accounting
 

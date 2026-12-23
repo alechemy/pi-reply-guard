@@ -68,6 +68,39 @@ test("quiet verdicts and transient footer through native Pi rendering", async (t
       assert.deepEqual(f.statuses.at(-1), ["reply-guard", undefined]);
     } finally { f.session.dispose(); }
   });
+  await t.test("a local quote repair reaches the reply, report and resumed context without a writer", async () => {
+    const f = await setup({ mainReplies: ["It’s “ready”."], replies: [], priorManager: sdk.SessionManager.create(home) });
+    try {
+      await f.session.prompt("Give the instruction.");
+      assert.deepEqual(f.errors, []);
+      assert.equal(f.writes(), 0);
+      const data = f.results()[0].data;
+      assert.equal(data.reply, "It's \"ready\".");
+      assert.equal(data.requestRewrites, 1);
+      assert.equal(data.localRewrites, 1);
+      assert.deepEqual(data.writerUsage, []);
+      assert.match(f.render(300), /1 local rewrite attempt/);
+      assert.equal(f.render(300).split(data.reply).length, 2);
+      const file = f.sessionManager.getSessionFile();
+      const resumed = sdk.SessionManager.open(file);
+      const messages = resumed.buildSessionProjection().messages;
+      assert.equal(messages.at(-1).content[0].text, data.reply);
+      const calls = f.calls.length;
+      for (const arg of ["report", "report 7"]) {
+        await f.command(arg);
+        const [title, report] = f.editors.at(-1);
+        assert.match(title, /effectiveness/i);
+        assert.match(report, /curly-quotes/);
+        assert.match(report, /reply-guard-fixture\/writer/);
+        assert.doesNotMatch(report, /ready|Give the instruction/);
+      }
+      assert.equal(f.calls.length, calls);
+      for (const arg of ["report 0", "report 366", "report 7 more"]) {
+        await f.command(arg);
+        assert.match(f.notices.at(-1)[0], /1 to 365/);
+      }
+    } finally { f.session.dispose(); }
+  });
   await t.test("inconclusive preservation explains why the original was released", async () => {
     const f = await setup({ config: { showVerdicts: false }, classify: (body) => {
       const result = answer(body);

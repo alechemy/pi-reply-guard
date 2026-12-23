@@ -1,8 +1,8 @@
 # pi-reply-guard
 
-This fork of [amalavet/pi-reply-guard](https://github.com/amalavet/pi-reply-guard) audits completed assistant reply prose and repairs active violations with an isolated, tool-free writer. The Unslop catalog maps all 36 rules to 47 checks. The two literal checks enforce immediately. The 45 semantic style checks default to advisory. An [experimental opt-in](docs/experimental.md) lets formulaic contrast, underspecified behavior, and unnecessary qualification trigger repairs before calibration.
+This fork of [amalavet/pi-reply-guard](https://github.com/amalavet/pi-reply-guard) audits completed assistant replies. It straightens flagged quotes locally and uses an isolated, tool-free writer for edits that require rephrasing. The Unslop catalog maps all 36 rules to 47 checks. The two literal checks enforce immediately. The 45 semantic style checks default to advisory. The [experimental trial](docs/experimental.md) enables repairs for formulaic contrast and underspecified behavior. Unnecessary qualification stays advisory unless explicitly selected in JSON.
 
-The package entry point now uses the per-rule evaluator and preservation-checked repair engine. It is tested against Pi 1.4.0. [Calibration tools](docs/calibration.md) provide corpus import, bounded evaluation, and reviewed per-rule promotion. The deployed `6dd3a18` revision includes the served-model identity correction and passes authenticated auditing, repair, and cancellation checks. See [deployment verification](docs/deployment.md) and [implementation status](docs/implementation.md).
+The package uses the per-rule evaluator and preservation-checked repair engine. The extension tests run against Pi 1.10.0. [Calibration tools](docs/calibration.md) provide corpus import, bounded evaluation, and reviewed per-rule promotion. The deployed `6dd3a18` revision includes the served-model identity correction and passes authenticated auditing, repair, and cancellation checks. See [deployment verification](docs/deployment.md) and [implementation status](docs/implementation.md).
 
 ## Commands
 
@@ -12,11 +12,12 @@ The package entry point now uses the per-rule evaluator and preservation-checked
 | `/reply-guard status` | Shows effective settings, discovered paths, and classifier registry availability. |
 | `/reply-guard coverage` | Shows source-rule mappings, drift, and calibration status. |
 | `/reply-guard verdict` | Opens the latest structured result for inspection. |
+| `/reply-guard report [days]` | Shows fixes, rejections, coverage gaps and latency by rule and model across local sessions. Defaults to 30 days. |
 | `/reply-guard recover` | Opens the latest withheld draft for inspection. |
 | `/reply-guard off` | Disables checking and repair for new replies. |
 | `/reply-guard observe` | Audits the original reply without rewriting or withholding it. |
 | `/reply-guard enforce` | Repairs active violations within the configured budget. |
-| `/reply-guard trial on` | Opts the three supported semantic checks into experimental enforcement. |
+| `/reply-guard trial on` | Selects formulaic contrast and underspecified behavior for experimental enforcement. |
 | `/reply-guard trial off` | Removes the experimental opt-in. |
 | `/reply-guard warning` | Releases the latest preservation-approved candidate with its own verdict. |
 | `/reply-guard strict` | Withholds automatic delivery when required checks fail or remain incomplete. |
@@ -37,7 +38,7 @@ The configuration lives at `~/.pi/agent/reply-guard.json`, or under Pi's configu
   "releasePolicy": "warning",
   "skill": "unslop",
   "model": "openrouter/typesafe/jev-1.14",
-  "maxRewrites": 2,
+  "maxRewrites": 1,
   "writerDeadlineMs": 60000,
   "auditDeadlineMs": 5000,
   "classifierConcurrency": 2,
@@ -51,7 +52,7 @@ The configuration lives at `~/.pi/agent/reply-guard.json`, or under Pi's configu
 
 Install the authoritative skill separately. The guard discovers its `SKILL.md` through Pi and loads `reply-guard.rules.json` beside it. Optional `skillPath` and `catalogPath` settings accept absolute paths. The catalog owns per-rule violation thresholds, exceptions, and calibration records.
 
-Two rewrites permit three candidate audits. Zero rewrites still audits the original. The selected Pi writer model and thinking level are retained. Repair uses no task tools.
+The guard audits the original and allows one repair by default. Set `maxRewrites` to zero to audit only the original. Local quote repairs and writer calls use the same cap and preservation checks. Writer calls retain the selected Pi model and thinking level. Repair uses no task tools.
 
 Each candidate audit has one deadline and shared classifier budgets. Oversized passage checks use overlapping chunks. Checks requiring exact full context remain incomplete when that context cannot fit. Native classifier retries are disabled. See [per-rule evaluation](docs/evaluation.md).
 
@@ -69,7 +70,7 @@ Migration requires one catalog-backed skill. Configurations selecting multiple l
 
 The terminal hides enforced drafts and renders the selected reply once. Context edits retain that exact text for the next user turn and resumed sessions. Strictly withheld drafts are omitted from future main-agent context and remain available through `/reply-guard recover`.
 
-Drafts are sent to the classifier and isolated writer. Raw session files, JSON events, RPC streams, and exports can contain drafts, including withheld text. Strict terminal concealment does not protect an unbuffered external consumer. See [delivery and operating modes](docs/delivery.md) for metadata and recovery behavior.
+The classifier receives drafts for evaluation. The isolated writer receives them only when a repair needs a model. Raw session files, JSON events, RPC streams, and exports can contain drafts, including withheld text. Strict terminal concealment does not protect an unbuffered external consumer. See [delivery and operating modes](docs/delivery.md) for metadata and recovery behavior.
 
 ## Implementation references
 

@@ -115,7 +115,7 @@ test("remote failure preserves active local findings and records unknown usage",
 test("exact request exceptions and visible conversation survive without extra message fields", async () => {
   const f = fake();
   const request = "x".repeat(4100) + " Reproduce the quotation exactly.";
-  await run(f.adapter, { request, conversation: [{ role: "user", text: "An earlier correction.", hidden: "PRIVATE" }] });
+  await run(f.adapter, { request, verbatim: [{ text: "The response", sourceId: "request:1" }], conversation: [{ role: "user", text: "An earlier correction.", hidden: "PRIVATE" }] });
   assert.equal(f.calls[0].body.state.request, request);
   assert.deepEqual(f.calls[0].body.state.conversation, [{ role: "user", text: "An earlier correction." }]);
   assert.doesNotMatch(JSON.stringify(f.calls[0].body), /PRIVATE/);
@@ -288,7 +288,7 @@ test("cache keys bind exact context, definitions, thresholds, model, protection,
     { request: "A new request." },
     { text: "A changed reply." },
     { conversation: [{ role: "assistant", text: "Prior visible context." }] },
-    { verbatim: [{ text: "The response is ready.", sourceId: "user:quote" }] },
+    { verbatim: [{ text: "The response", sourceId: "user:quote" }] },
     { catalog: catalog(["reply"], (value) => { value.checks[0].exceptions = "New exception."; }) },
     { catalog: catalog(["reply"], (value) => { value.checks[0].calibration.threshold = 0.8; }) },
   ]) {
@@ -319,6 +319,44 @@ test("transient failures are retried on a new audit while valid partial judgment
   assert.equal(result.requests, 1);
   assert.deepEqual(Object.keys(f.calls.at(-1).body.questions), ["fictional-2"]);
   assert.equal(result.coverageComplete, true);
+});
+
+test("a reply-wide judgment can flag surrounding prose without claiming uncertain code", async () => {
+  const text = "Use `config` here.\n\nIt is fast, not slow.";
+  const trial = withExperimentalChecks(inspectCatalog(makeTrialCatalog(), skill), ["formulaic-contrast"]);
+  const f = fake((id) => id === "formulaic-contrast" ? 0.99 : 0);
+  const result = await run(f.adapter, { text, catalog: trial });
+  const check = get(result, "formulaic-contrast");
+  const state = f.calls[0].body.state;
+  assert.equal(state.reply.text, text);
+  assert.equal(result.status, "failed");
+  assert.equal(check.outcome, "violation");
+  assert.deepEqual(check.findings[0].evidence.map((entry) => entry.quote), ["Use ", " here.", "It is fast, not slow."]);
+  assert.deepEqual(state.targetRanges.map(({ start, end }) => text.slice(start, end)), ["Use ", " here.", "It is fast, not slow."]);
+  assert.equal(state.targetRanges[0].text, "Use ");
+  assert.equal(state.targetRanges[1].text, " here.");
+  assert.deepEqual(check.executed[0].ranges, check.findings[0].evidence.map(({ passageId, start, end }) => ({ passageId, start, end })));
+  assert.deepEqual(check.omitted, [{ passageId: "p1", start: 4, end: 12 }]);
+  assert.equal(check.incomplete, true);
+  assert.equal(result.coverageComplete, false);
+  const clean = await run(fake().adapter, { text, catalog: trial });
+  assert.equal(clean.status, "incomplete");
+  assert.equal(get(clean, "formulaic-contrast").outcome, "partial");
+  assert.deepEqual(get(clean, "formulaic-contrast").omitted, check.omitted);
+  assert.equal(get(clean, "formulaic-contrast").findings.length, 0);
+});
+
+test("semantic targets exclude verified sources, unresolved wrappers and literal destinations", async () => {
+  const text = "Quoted words. Read [this](https://example.org).\n\n> Unverified quotation.\n\n```\nlet n = 1\n```";
+  const f = fake(() => 1);
+  const check = get(await run(f.adapter, { text, verbatim: [{ text: "Quoted words.", sourceId: "request:1" }] }));
+  assert.equal(check.outcome, "violation");
+  assert.deepEqual(check.findings[0].evidence.map(({ quote }) => quote), [" Read [this", "."]);
+  assert.deepEqual(check.omitted.map(({ start, end }) => text.slice(start, end)), ["Unverified quotation.", "```\nlet n = 1\n```"]);
+  const unresolved = await run(f.adapter, { text, request: "Reproduce the previous reply exactly." });
+  assert.equal(unresolved.requests, 0);
+  assert.equal(get(unresolved).outcome, "unavailable");
+  assert.equal(get(unresolved).findings.length, 0);
 });
 
 test("unknown wrapper intent remains unresolved and stale catalogs retain applicable ranges", async () => {
