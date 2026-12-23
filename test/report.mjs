@@ -98,11 +98,13 @@ test("partial coverage and advisory gaps are distinct from cleared active flags"
   const rejected = candidate("rejected", "incomplete", [check("preserve-meaning", undefined, "unavailable", { incomplete: true, reasons: ["Meaning-preservation confidence is inconclusive."] })], { preserved: false });
   await file("project/session.jsonl", [partial, complete, original].map((selected, i) => repair({
     draftId: `d${i}`, selectedId: selected.id, audit: selected.audit, rewrites: 1,
+    termination: selected === partial ? "partial-coverage" : selected === original ? "checker-unavailable" : "passed",
     candidates: [original, selected === original ? rejected : selected],
   })));
   const report = await effectivenessReport(root, 1, now);
   assert.match(report, /Fully fixed replies: 1\./);
   assert.match(report, /judgments on part of the text: 1/);
+  assert.match(report, /Termination: .*partial-coverage 1/);
   assert.match(report, /unresolved Markdown spans 1/);
   assert.match(report, /preservation inconclusive 1/);
   assert.deepEqual(row(report, "9 contrast"), ["3", "3", "1", "1", "3", "1", "1", "2", "unknown (0)"]);

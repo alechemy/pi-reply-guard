@@ -4,6 +4,7 @@ import test from "node:test";
 import { EXPERIMENTAL_CHECKS, TRIAL_CHECKS } from "../lib/experimental.mjs";
 import { makeTrialCatalog, skill } from "./fixtures/catalog.mjs";
 import { setup, home, configPath, answer, good, bad, assistantText } from "./fixtures/extension.mjs";
+import { previewRepair } from "./fixtures/preservation.mjs";
 
 const original = "Retain the log for 2 hours. This is storage, not deletion.";
 const classify = (body) => {
@@ -73,8 +74,7 @@ test("experimental semantic trial through the native Pi package", async (t) => {
     } finally { f.session.dispose(); }
   });
   await t.test("trial mode keeps qualification findings advisory and enforces prose around code", async () => {
-    const text = "Use `config`.\n\nIt is fast, not slow.";
-    const fixed = "Use `config`.\n\nIt is fast.";
+    const { original: text, revision: fixed, request } = previewRepair;
     const f = await fixture({ text, replies: [fixed], config: { experimentalChecks: TRIAL_CHECKS }, classify: (body) => {
       const response = answer(body);
       if (response.answers["unnecessary-qualification"]) response.answers["unnecessary-qualification"].noul = 1;
@@ -82,7 +82,7 @@ test("experimental semantic trial through the native Pi package", async (t) => {
       return response;
     } });
     try {
-      await f.session.prompt("Describe the setting.");
+      await f.session.prompt(request);
       assert.deepEqual(f.errors, []);
       assert.equal(f.writes(), 1);
       const data = f.results()[0].data;
@@ -90,9 +90,11 @@ test("experimental semantic trial through the native Pi package", async (t) => {
       assert.equal(data.requestMaxRewrites, 1);
       assert.equal(data.audit.preservation.accepted, true);
       assert.equal(data.audit.incomplete, true);
+      assert.equal(data.termination, "partial-coverage");
+      assert.equal(data.audit.checks.find((c) => c.id === "formulaic-contrast").outcome, "partial");
       assert.equal(data.audit.checks.find((c) => c.id === "unnecessary-qualification").disposition, "advisory");
-      assert.match(f.render(300), /Markdown/);
-      await f.session.prompt("Describe the setting again.");
+      assert.match(f.render(300), /unresolved Markdown spans.*rewritten reply released \(partial-coverage\)/);
+      await f.session.prompt("Describe the command again.");
       assert.deepEqual(assistantText(f.requests[1].messages), [fixed]);
       assert.equal(f.writes(), 1);
     } finally { f.session.dispose(); }

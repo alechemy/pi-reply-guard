@@ -38,12 +38,35 @@ const run = (revisions, options = {}) => {
 
 test("preservation fixtures exercise required acceptance independently of advisory style", async () => {
   for (const fixture of preservationFixtures) {
-    const result = await auditRevision(fixture.original, fixture.revision, adapter((id) => id === fixture.check ? 0.99 : 0));
+    const remote = adapter((id) => id === fixture.check ? 0.99 : 0.1);
+    const result = await auditRevision(fixture.original, fixture.revision, remote, { request: fixture.request ?? "Edit the reply." });
     assert.equal(result.preservation.accepted, fixture.check === null, fixture.name);
     assert.equal(result.preservation.reference, digest(fixture.original));
     assert.equal(result.preservation.calibration, "uncalibrated");
     assert.equal(result.checks.filter((check) => check.id.startsWith("preserve-")).length, 10);
     if (fixture.check) assert.equal(result.checks.find((check) => check.id === fixture.check).outcome, "violation");
+  }
+});
+
+test("preservation sends distinct damage and equivalence criteria with the complete comparison", async () => {
+  const remote = adapter();
+  const request = "What does the command do?";
+  const conversation = [{ role: "user", text: "Describe the command's effects." }];
+  const original = "Run `check`. It does not save files.";
+  const revision = "Run `check` without saving files.";
+  await auditRevision(original, revision, remote, { request, conversation });
+  const comparisons = remote.calls.filter(({ state }) => state.original !== undefined);
+  assert.equal(comparisons.length, 1);
+  const [{ state, questions }] = comparisons;
+  assert.equal(state.original, original);
+  assert.equal(state.revision, revision);
+  assert.equal(state.request, request);
+  assert.deepEqual(state.conversation, conversation);
+  assert.equal(Object.keys(questions).length, 9);
+  for (const side of ["true", "false"]) {
+    const criteria = Object.values(questions).map((question) => question.criteria[side]);
+    assert.ok(criteria.every((value) => value.trim()));
+    assert.equal(new Set(criteria).size, 9);
   }
 });
 
@@ -54,7 +77,7 @@ test("catalog checks cannot shadow mandatory preservation IDs", async () => {
 });
 
 test("preservation rejects inconclusive, malformed, missing, and over-budget answers", async () => {
-  for (const probability of [0.5, NaN, 1.1]) {
+  for (const probability of [0.1001, 0.5, NaN, 1.1]) {
     const result = await auditRevision("Keep the log.", "Retain the log.", adapter((id) => id === "preserve-negation" ? probability : 0));
     assert.equal(result.preservation.accepted, false);
     assert.equal(result.incomplete, true);

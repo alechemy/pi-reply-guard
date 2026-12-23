@@ -1,4 +1,16 @@
+const preview = {
+  request: "What does the preview command do?",
+  original: "Run `preview` to inspect the draft.\n\nThis is a preview, not a deployment.",
+};
+
+export const previewRepair = { ...preview, name: "merged exclusion", revision: "Run `preview` to inspect the draft without deploying it.", check: null };
+
 export const preservationFixtures = [
+  previewRepair,
+  { ...preview, name: "lost exclusion", revision: "Run `preview` to inspect the draft.", check: "preserve-omission" },
+  { ...preview, name: "reversed exclusion", revision: "Run `preview` to inspect and deploy the draft.", check: "preserve-negation" },
+  { ...preview, name: "new prohibition", revision: "Run `preview` to inspect the draft. Do not deploy it.", check: "preserve-obligation" },
+  { ...preview, name: "new exception", revision: "Run `preview` to inspect the draft. It does not deploy the draft unless you confirm.", check: "preserve-conditions" },
   { name: "negation", original: "Do not delete the log.", revision: "Delete the log.", check: "preserve-negation" },
   { name: "condition", original: "Restart only after the backup completes.", revision: "Restart before the backup completes.", check: "preserve-conditions" },
   { name: "scope", original: "Some requests need authentication.", revision: "All requests need authentication.", check: "preserve-scope" },

@@ -20,9 +20,11 @@ Passing `baseline: originalView` to `auditCandidate()` adds a literal comparison
 | Invention | No unsupported facts, examples, mechanisms, causes, or personal experiences. |
 | Omission | Useful meaning, necessary limitations, and instructions remain intact. |
 
-The literal comparison checks protected bytes, multiplicity, order, and newly introduced wrappers. Explicit reproduction sources from the consumed request enter the original baseline and every revision's protection map. Semantic checks compare the complete exact original and revision. Oversized comparisons remain incomplete.
+The literal comparison checks protected bytes, multiplicity, order, and newly introduced wrappers. Explicit reproduction sources from the consumed request enter the original baseline and every revision's protection map. Semantic checks compare the complete original and revision. Oversized comparisons remain incomplete.
 
-For each semantic condition, `P(damage) <= 0.1` clears the check. Values at or above 0.9 indicate a violation. Intermediate values, missing answers, and malformed answers remain inconclusive. These experimental thresholds are uncalibrated. Every condition must clear before a revision can become a delivery candidate. Semantic style checks retain their advisory status.
+Each semantic check has its own criteria for a change in meaning and for equivalent phrasing. The classifier matches related claims across sentences. For example, "Run `preview` to inspect the draft without deploying it" keeps the original assurance that the command does not deploy the draft. Deleting that assurance loses information. Changing it to "Do not deploy the draft" gives the reader a new instruction.
+
+For each semantic condition, `P(damage) <= 0.1` clears the check. Values at or above 0.9 indicate a violation. Intermediate values, missing answers, and malformed answers remain inconclusive. These experimental thresholds are uncalibrated. Every condition must clear before a revision can become a delivery candidate. The [experimental trial](experimental.md) controls which uncalibrated style checks can trigger repair.
 
 Preservation uses the same candidate deadline, concurrency, request budget, and input budget as style evaluation. Required preservation questions are scheduled first, followed by active style questions in the same required phase. Advisory checks run in a separate phase after required usage is reconciled, using only the remaining time and budget. Any omitted style coverage remains visible. The original's identity comparison is trivial and does not certify its factual accuracy.
 

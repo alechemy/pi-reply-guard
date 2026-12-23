@@ -41,6 +41,8 @@ Released text replaces the original assistant's content in canonical context. Pe
 
 The banner identifies local quote repairs, reports the number of attempts and says whether the guard released the original or a revision. It distinguishes unresolved Markdown spans from context limits and classifier failures. Its active-check verdict describes the selected reply. Its parenthesized termination describes why the repair process stopped. When the last audited rewrite was not selected, a second line reports preservation failures, inconclusive preservation, or exhausted classifier budgets when recorded. A writer error counts as an attempt even if it produced no auditable revision. Historical records without this metadata do not infer a count or release origin.
 
+When every incomplete active check scored some of its text and the guard found no remaining violation, the banner and report show `partial-coverage`. For example, the guard can verify a rewritten sentence while leaving an inline code span unscored. Warning mode can release the rewrite. Strict mode withholds it, and the report never counts it as a full fix.
+
 Expanded results list individual checks, advisory coverage, and experimental uncalibrated labels. With `debug` enabled, expansion also shows structured candidate audits and writer usage. `/reply-guard verdict` opens the latest result metadata for inspection.
 
 The footer displays `Reply guard: checking` during enforced auditing and repair. It clears after delivery or cancellation and stays empty on startup, navigation, and mode changes. `/reply-guard status` shows the current mode and settings.
